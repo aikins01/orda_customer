@@ -21,6 +21,8 @@ dependencies:
   nb_utils: ^7.1.8
   connectivity_plus: ^6.1.5
   flutter_riverpod: ^2.6.1
+  google_maps_flutter: ^2.13.1
+  location: ^8.0.1
 
 dev_dependencies:
   flutter_test:
