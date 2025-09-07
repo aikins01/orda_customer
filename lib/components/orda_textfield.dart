@@ -32,6 +32,7 @@ class OrdaTextfield extends StatefulWidget {
   final Color? prefixIconColor;
   final FocusNode? focusNode;
   final Color? backgroundColor;
+  final Function(String)? onPaste;
 
   const OrdaTextfield({
     super.key,
@@ -59,6 +60,7 @@ class OrdaTextfield extends StatefulWidget {
     this.prefixIconColor,
     this.focusNode,
     this.backgroundColor,
+    this.onPaste,
   });
 
   @override
@@ -230,7 +232,16 @@ class _OrdaTextfieldState extends State<OrdaTextfield> {
           filled: false,
           contentPadding: EdgeInsets.zero,
         ),
-        onChanged: widget.onChanged,
+        onChanged: (value) {
+          // handle multi-digit paste for OTP fields
+          if (widget.fieldType == OrdaTextFieldType.otp && 
+              value.length > 1 && 
+              widget.onPaste != null) {
+            widget.onPaste!(value);
+            return;
+          }
+          widget.onChanged?.call(value);
+        },
       ),
     );
   }
@@ -331,7 +342,11 @@ class _OrdaTextfieldState extends State<OrdaTextfield> {
     if (widget.prefixIcon != null) {
       return Padding(
         padding: const EdgeInsets.all(16.0),
-        child: Icon(widget.prefixIcon, color: widget.prefixIconColor ?? ordaPrimary, size: 20),
+        child: Icon(
+          widget.prefixIcon,
+          color: widget.prefixIconColor ?? ordaPrimary,
+          size: 20,
+        ),
       );
     }
 

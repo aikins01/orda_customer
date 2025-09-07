@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:orda_customer/commands/auth_command.dart';
 import 'package:orda_customer/components/orda_button.dart';
@@ -41,10 +42,8 @@ class _AuthViewState extends ConsumerState<AuthView> {
     6,
     (_) => TextEditingController(),
   );
-  final _otpFocusNodes = List.generate(
-    6,
-    (_) => FocusNode(),
-  );
+  final _otpFocusNodes = List.generate(6, (_) => FocusNode());
+  final _otpRawInputController = TextEditingController();
 
   final _formData = {'phone': '', 'name': '', 'email': ''};
 
@@ -62,6 +61,7 @@ class _AuthViewState extends ConsumerState<AuthView> {
     for (var focusNode in _otpFocusNodes) {
       focusNode.dispose();
     }
+    _otpRawInputController.dispose();
     _resendTimer?.cancel();
     super.dispose();
   }
@@ -79,6 +79,56 @@ class _AuthViewState extends ConsumerState<AuthView> {
         }
       });
     });
+  }
+
+  void _fillOtpFromCode(String code) {
+    final cleanCode = code.replaceAll(RegExp(r'\D'), '');
+    
+    if (cleanCode.length >= 6) {
+      for (int i = 0; i < 6 && i < cleanCode.length; i++) {
+        _verificationControllers[i].text = cleanCode[i];
+      }
+      setState(() {});
+      if (cleanCode.length >= 6) {
+        _handleVerification();
+      }
+    } else if (cleanCode.length > 0) {
+      for (int i = 0; i < cleanCode.length && i < 6; i++) {
+        _verificationControllers[i].text = cleanCode[i];
+      }
+      final nextIndex = cleanCode.length < 6 ? cleanCode.length : 5;
+      if (nextIndex < 6) {
+        _otpFocusNodes[nextIndex].requestFocus();
+      }
+      setState(() {});
+    }
+  }
+
+  Future<void> _checkClipboardForCode() async {
+    try {
+      final clipboardData = await Clipboard.getData(Clipboard.kTextPlain);
+      if (clipboardData?.text != null) {
+        final clipText = clipboardData!.text!;
+        final codeMatch = RegExp(r'\b\d{6}\b').firstMatch(clipText);
+        if (codeMatch != null) {
+          _fillOtpFromCode(codeMatch.group(0)!);
+          return;
+        }
+        
+        final separatedMatch = RegExp(r'\b\d{3}[-\s]\d{3}\b').firstMatch(clipText);
+        if (separatedMatch != null) {
+          _fillOtpFromCode(separatedMatch.group(0)!);
+          return;
+        }
+        
+        final digitsOnly = clipText.replaceAll(RegExp(r'\D'), '');
+        if (digitsOnly.length == 6) {
+          _fillOtpFromCode(digitsOnly);
+        }
+      }
+    } catch (e) {
+      debugPrint('Error checking clipboard: $e');
+    }
   }
 
   void _handlePhoneChange(String value) {
@@ -114,6 +164,7 @@ class _AuthViewState extends ConsumerState<AuthView> {
           _isLoading = false;
         });
         _startResendTimer();
+        Future.delayed(const Duration(milliseconds: 500), _checkClipboardForCode);
         toast(response['message'] ?? 'OTP sent successfully');
       } else {
         setState(() {
@@ -404,31 +455,85 @@ class _AuthViewState extends ConsumerState<AuthView> {
           ),
         ),
         const SizedBox(height: 5),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: List.generate(6, (index) {
-            return OrdaTextfield(
-              controller: _verificationControllers[index],
-              focusNode: _otpFocusNodes[index],
-              hintText: '',
-              fieldType: OrdaTextFieldType.otp,
-              backgroundColor: Colors.white,
-              onChanged: (value) {
-                setState(() {});
-                if (value.isNotEmpty && index < 5) {
-                  _otpFocusNodes[index + 1].requestFocus();
-                } else if (value.isEmpty && index > 0) {
-                  _otpFocusNodes[index - 1].requestFocus();
-                }
+        Stack(
+          children: [
+            // hidden field for SMS autofill and full paste detection
+            Positioned.fill(
+              child: TextField(
+                controller: _otpRawInputController,
+                style: const TextStyle(
+                  color: Colors.transparent,
+                  fontSize: 0.1,
+                ),
+                cursorColor: Colors.transparent,
+                cursorWidth: 0,
+                keyboardType: TextInputType.number,
+                autofillHints: const [AutofillHints.oneTimeCode],
+                decoration: const InputDecoration(
+                  border: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  errorBorder: InputBorder.none,
+                  disabledBorder: InputBorder.none,
+                  fillColor: Colors.transparent,
+                  filled: false,
+                  contentPadding: EdgeInsets.zero,
+                ),
+                onChanged: (value) {
+                  if (value.length >= 6) {
+                    _fillOtpFromCode(value);
+                  }
+                },
+              ),
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: List.generate(6, (index) {
+                return GestureDetector(
+                  onTap: () {
+                    _otpFocusNodes[index].requestFocus();
+                  },
+                  onLongPress: () async {
+                    await _checkClipboardForCode();
+                  },
+                  child: KeyboardListener(
+                    focusNode: FocusNode(),
+                    onKeyEvent: (event) {
+                      if (event is KeyDownEvent &&
+                          event.logicalKey == LogicalKeyboardKey.backspace &&
+                          _verificationControllers[index].text.isEmpty &&
+                          index > 0) {
+                        _otpFocusNodes[index - 1].requestFocus();
+                        _verificationControllers[index - 1].clear();
+                      }
+                    },
+                    child: OrdaTextfield(
+                      controller: _verificationControllers[index],
+                      focusNode: _otpFocusNodes[index],
+                      hintText: '',
+                      fieldType: OrdaTextFieldType.otp,
+                      backgroundColor: Colors.white,
+                      onPaste: _fillOtpFromCode,
+                      onChanged: (value) {
+                        setState(() {});
+                        if (value.isNotEmpty && index < 5) {
+                          _otpFocusNodes[index + 1].requestFocus();
+                        } else if (value.isEmpty && index > 0) {
+                          _otpFocusNodes[index - 1].requestFocus();
+                        }
 
-                if (_verificationControllers.every(
-                  (controller) => controller.text.isNotEmpty,
-                )) {
-                  _handleVerification();
-                }
-              },
-            );
-          }),
+                        if (_verificationControllers.every(
+                          (controller) => controller.text.isNotEmpty,
+                        )) {
+                          _handleVerification();
+                        }
+                      },
+                    ),
+                  ),
+                );
+              }),
+            ),
+          ],
         ),
         const SizedBox(height: 15),
         Text(
@@ -439,47 +544,51 @@ class _AuthViewState extends ConsumerState<AuthView> {
         ),
         const SizedBox(height: 16),
         Center(
-          child: _isLoading 
+          child: _isLoading
               ? const OrdaLoadingIndicator(
                   size: 16,
                   color: ordaPrimary,
                   strokeWidth: 4,
                 )
               : TextButton(
-                  onPressed: _canResend ? () async {
-                    setState(() => _isLoading = true);
-                    try {
-                      final authCommand = ref.read(authCommandProvider);
-                      final response = await authCommand.resendOTP(
-                        _formData['phone'] ?? '',
-                      );
+                  onPressed: _canResend
+                      ? () async {
+                          setState(() => _isLoading = true);
+                          try {
+                            final authCommand = ref.read(authCommandProvider);
+                            final response = await authCommand.resendOTP(
+                              _formData['phone'] ?? '',
+                            );
 
-                      if (response != null && response['status'] == 'success') {
-                        _startResendTimer();
-                        final message = response['message'] as String? ?? '';
-                        final otpRegex = RegExp(r'[A-Z0-9\-]+');
-                        final match = otpRegex.firstMatch(message);
-                        if (match != null) {
-                          _receivedOtp = match.group(0);
-                          debugPrint('Extracted OTP: $_receivedOtp');
+                            if (response != null &&
+                                response['status'] == 'success') {
+                              _startResendTimer();
+                              final message =
+                                  response['message'] as String? ?? '';
+                              final otpRegex = RegExp(r'[A-Z0-9\-]+');
+                              final match = otpRegex.firstMatch(message);
+                              if (match != null) {
+                                _receivedOtp = match.group(0);
+                                debugPrint('Extracted OTP: $_receivedOtp');
+                              }
+                              toast('OTP resent successfully');
+                            } else {
+                              toast('Failed to resend OTP. Please try again.');
+                            }
+                          } catch (e) {
+                            debugPrint('Resend OTP error: $e');
+                            toast('Failed to resend OTP. Please try again.');
+                          } finally {
+                            setState(() => _isLoading = false);
+                          }
                         }
-                        toast('OTP resent successfully');
-                      } else {
-                        toast('Failed to resend OTP. Please try again.');
-                      }
-                    } catch (e) {
-                      debugPrint('Resend OTP error: $e');
-                      toast('Failed to resend OTP. Please try again.');
-                    } finally {
-                      setState(() => _isLoading = false);
-                    }
-                  } : null,
+                      : null,
                   child: Text(
-                    _canResend 
-                        ? 'Didn\'t receive SMS?' 
+                    _canResend
+                        ? 'Didn\'t receive SMS?'
                         : 'Resend in ${_resendCountdown}s',
                     style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      color: _canResend 
+                      color: _canResend
                           ? const Color(0xFF666666)
                           : Colors.grey[400],
                       fontWeight: FontWeight.w500,
@@ -587,7 +696,9 @@ class _AuthViewState extends ConsumerState<AuthView> {
             ),
           if (_currentStep == AuthStep.phone && _phoneInput.length >= 9)
             Positioned(
-              bottom: MediaQuery.of(context).viewInsets.bottom + (MediaQuery.of(context).viewInsets.bottom > 0 ? 20 : 40),
+              bottom:
+                  MediaQuery.of(context).viewInsets.bottom +
+                  (MediaQuery.of(context).viewInsets.bottom > 0 ? 20 : 40),
               left: 24,
               right: 24,
               child: OrdaButton(
@@ -602,7 +713,9 @@ class _AuthViewState extends ConsumerState<AuthView> {
               _nameInput.isNotEmpty &&
               _emailInput.isNotEmpty)
             Positioned(
-              bottom: MediaQuery.of(context).viewInsets.bottom + (MediaQuery.of(context).viewInsets.bottom > 0 ? 20 : 40),
+              bottom:
+                  MediaQuery.of(context).viewInsets.bottom +
+                  (MediaQuery.of(context).viewInsets.bottom > 0 ? 20 : 40),
               left: 24,
               right: 24,
               child: OrdaButton(

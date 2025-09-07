@@ -1,4 +1,4 @@
-package com.ordarides.orda_customer
+package com.ordarides.customer
 
 import io.flutter.embedding.android.FlutterActivity
 

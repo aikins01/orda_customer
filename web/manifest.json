@@ -1,6 +1,6 @@
 {
-    "name": "orda_customer",
-    "short_name": "orda_customer",
+    "name": "Orda Rides",
+"short_name": "Orda Rides",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

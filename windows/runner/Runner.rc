@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "com.ordarides" "\0"
-            VALUE "FileDescription", "orda_customer" "\0"
+            VALUE "FileDescription", "Orda Rides" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "orda_customer" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2025 com.ordarides. All rights reserved." "\0"
             VALUE "OriginalFilename", "orda_customer.exe" "\0"
-            VALUE "ProductName", "orda_customer" "\0"
+            VALUE "ProductName", "Orda Rides" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END
