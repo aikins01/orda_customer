@@ -50,8 +50,10 @@ class _AuthViewState extends ConsumerState<AuthView> {
   final _errors = <String, String>{};
   String? _receivedOtp;
   Timer? _resendTimer;
+  Timer? _smsDetectionTimer;
   int _resendCountdown = 0;
   bool _canResend = false;
+  int _smsCheckCount = 0;
 
   @override
   void dispose() {
@@ -63,6 +65,7 @@ class _AuthViewState extends ConsumerState<AuthView> {
     }
     _otpRawInputController.dispose();
     _resendTimer?.cancel();
+    _smsDetectionTimer?.cancel();
     super.dispose();
   }
 
@@ -92,7 +95,7 @@ class _AuthViewState extends ConsumerState<AuthView> {
       if (cleanCode.length >= 6) {
         _handleVerification();
       }
-    } else if (cleanCode.length > 0) {
+    } else if (cleanCode.isNotEmpty) {
       for (int i = 0; i < cleanCode.length && i < 6; i++) {
         _verificationControllers[i].text = cleanCode[i];
       }
@@ -104,7 +107,7 @@ class _AuthViewState extends ConsumerState<AuthView> {
     }
   }
 
-  Future<void> _checkClipboardForCode() async {
+  Future<bool> _checkClipboardForCode() async {
     try {
       final clipboardData = await Clipboard.getData(Clipboard.kTextPlain);
       if (clipboardData?.text != null) {
@@ -112,23 +115,45 @@ class _AuthViewState extends ConsumerState<AuthView> {
         final codeMatch = RegExp(r'\b\d{6}\b').firstMatch(clipText);
         if (codeMatch != null) {
           _fillOtpFromCode(codeMatch.group(0)!);
-          return;
+          return true;
         }
         
         final separatedMatch = RegExp(r'\b\d{3}[-\s]\d{3}\b').firstMatch(clipText);
         if (separatedMatch != null) {
           _fillOtpFromCode(separatedMatch.group(0)!);
-          return;
+          return true;
         }
         
         final digitsOnly = clipText.replaceAll(RegExp(r'\D'), '');
         if (digitsOnly.length == 6) {
           _fillOtpFromCode(digitsOnly);
+          return true;
         }
       }
     } catch (e) {
       debugPrint('Error checking clipboard: $e');
     }
+    return false;
+  }
+
+  void _startSmsDetection() {
+    _smsCheckCount = 0;
+    _smsDetectionTimer?.cancel();
+    
+    _smsDetectionTimer = Timer.periodic(const Duration(seconds: 3), (timer) async {
+      _smsCheckCount++;
+      final found = await _checkClipboardForCode();
+      
+      if (found || _smsCheckCount >= 20) {
+        timer.cancel();
+      }
+    });
+    
+    Future.delayed(const Duration(seconds: 2), () async {
+      if (_smsCheckCount == 0) {
+        await _checkClipboardForCode();
+      }
+    });
   }
 
   void _handlePhoneChange(String value) {
@@ -164,7 +189,7 @@ class _AuthViewState extends ConsumerState<AuthView> {
           _isLoading = false;
         });
         _startResendTimer();
-        Future.delayed(const Duration(milliseconds: 500), _checkClipboardForCode);
+        _startSmsDetection();
         toast(response['message'] ?? 'OTP sent successfully');
       } else {
         setState(() {
@@ -455,85 +480,52 @@ class _AuthViewState extends ConsumerState<AuthView> {
           ),
         ),
         const SizedBox(height: 5),
-        Stack(
-          children: [
-            // hidden field for SMS autofill and full paste detection
-            Positioned.fill(
-              child: TextField(
-                controller: _otpRawInputController,
-                style: const TextStyle(
-                  color: Colors.transparent,
-                  fontSize: 0.1,
-                ),
-                cursorColor: Colors.transparent,
-                cursorWidth: 0,
-                keyboardType: TextInputType.number,
-                autofillHints: const [AutofillHints.oneTimeCode],
-                decoration: const InputDecoration(
-                  border: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  errorBorder: InputBorder.none,
-                  disabledBorder: InputBorder.none,
-                  fillColor: Colors.transparent,
-                  filled: false,
-                  contentPadding: EdgeInsets.zero,
-                ),
-                onChanged: (value) {
-                  if (value.length >= 6) {
-                    _fillOtpFromCode(value);
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: List.generate(6, (index) {
+            return GestureDetector(
+              onTap: () {
+                _otpFocusNodes[index].requestFocus();
+              },
+              onLongPress: () async {
+                await _checkClipboardForCode();
+              },
+              child: KeyboardListener(
+                focusNode: FocusNode(),
+                onKeyEvent: (event) {
+                  if (event is KeyDownEvent &&
+                      event.logicalKey == LogicalKeyboardKey.backspace &&
+                      _verificationControllers[index].text.isEmpty &&
+                      index > 0) {
+                    _otpFocusNodes[index - 1].requestFocus();
+                    _verificationControllers[index - 1].clear();
                   }
                 },
-              ),
-            ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: List.generate(6, (index) {
-                return GestureDetector(
-                  onTap: () {
-                    _otpFocusNodes[index].requestFocus();
-                  },
-                  onLongPress: () async {
-                    await _checkClipboardForCode();
-                  },
-                  child: KeyboardListener(
-                    focusNode: FocusNode(),
-                    onKeyEvent: (event) {
-                      if (event is KeyDownEvent &&
-                          event.logicalKey == LogicalKeyboardKey.backspace &&
-                          _verificationControllers[index].text.isEmpty &&
-                          index > 0) {
-                        _otpFocusNodes[index - 1].requestFocus();
-                        _verificationControllers[index - 1].clear();
-                      }
-                    },
-                    child: OrdaTextfield(
-                      controller: _verificationControllers[index],
-                      focusNode: _otpFocusNodes[index],
-                      hintText: '',
-                      fieldType: OrdaTextFieldType.otp,
-                      backgroundColor: Colors.white,
-                      onPaste: _fillOtpFromCode,
-                      onChanged: (value) {
-                        setState(() {});
-                        if (value.isNotEmpty && index < 5) {
-                          _otpFocusNodes[index + 1].requestFocus();
-                        } else if (value.isEmpty && index > 0) {
-                          _otpFocusNodes[index - 1].requestFocus();
-                        }
+                child: OrdaTextfield(
+                  controller: _verificationControllers[index],
+                  focusNode: _otpFocusNodes[index],
+                  hintText: '',
+                  fieldType: OrdaTextFieldType.otp,
+                  backgroundColor: Colors.white,
+                  onPaste: _fillOtpFromCode,
+                  onChanged: (value) {
+                    setState(() {});
+                    if (value.isNotEmpty && index < 5) {
+                      _otpFocusNodes[index + 1].requestFocus();
+                    } else if (value.isEmpty && index > 0) {
+                      _otpFocusNodes[index - 1].requestFocus();
+                    }
 
-                        if (_verificationControllers.every(
-                          (controller) => controller.text.isNotEmpty,
-                        )) {
-                          _handleVerification();
-                        }
-                      },
-                    ),
-                  ),
-                );
-              }),
-            ),
-          ],
+                    if (_verificationControllers.every(
+                      (controller) => controller.text.isNotEmpty,
+                    )) {
+                      _handleVerification();
+                    }
+                  },
+                ),
+              ),
+            );
+          }),
         ),
         const SizedBox(height: 15),
         Text(
@@ -563,6 +555,7 @@ class _AuthViewState extends ConsumerState<AuthView> {
                             if (response != null &&
                                 response['status'] == 'success') {
                               _startResendTimer();
+                              _startSmsDetection();
                               final message =
                                   response['message'] as String? ?? '';
                               final otpRegex = RegExp(r'[A-Z0-9\-]+');

@@ -45,5 +45,9 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Orda Rides needs access to your location to show your current position on the map and provide location-based ride services.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Orda Rides needs access to your location to provide ride services and track your trips even when the app is in the background.</string>
 </dict>
 </plist>

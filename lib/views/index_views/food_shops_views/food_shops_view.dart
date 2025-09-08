@@ -42,7 +42,7 @@ class _FoodShopsViewState extends State<FoodShopsView> {
                       Icon(
                         LineIcons.shoppingBag,
                         size: 80,
-                        color: ordaPrimary.withOpacity(0.3),
+                        color: ordaPrimary.withValues(alpha: 0.3),
                       ),
                       const SizedBox(height: 16),
                       Text(

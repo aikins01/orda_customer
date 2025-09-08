@@ -42,7 +42,7 @@ class _CommunityViewState extends State<CommunityView> {
                       Icon(
                         LineIcons.users,
                         size: 80,
-                        color: ordaPrimary.withOpacity(0.3),
+                        color: ordaPrimary.withValues(alpha: 0.3),
                       ),
                       const SizedBox(height: 16),
                       Text(

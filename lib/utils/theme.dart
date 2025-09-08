@@ -10,13 +10,10 @@ class AppThemes {
       primary: ordaPrimary,
       secondary: ordaAccent,
       surface: Colors.grey[900]!,
-      background: Colors.black,
       error: Colors.red[400]!,
     ),
     scaffoldBackgroundColor: Colors.black,
-    textTheme: GoogleFonts.poppinsTextTheme(
-      ThemeData.dark().textTheme,
-    ),
+    textTheme: GoogleFonts.poppinsTextTheme(ThemeData.dark().textTheme),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith<Color>((states) {
         if (states.contains(WidgetState.selected)) {
@@ -128,13 +125,10 @@ class AppThemes {
       primary: ordaPrimary,
       secondary: ordaAccent,
       surface: Colors.white,
-      background: Colors.grey[100]!,
       error: Colors.red[400]!,
     ),
     scaffoldBackgroundColor: Colors.grey[100],
-    textTheme: GoogleFonts.poppinsTextTheme(
-      ThemeData.light().textTheme,
-    ),
+    textTheme: GoogleFonts.poppinsTextTheme(ThemeData.light().textTheme),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith<Color>((states) {
         if (states.contains(WidgetState.selected)) {

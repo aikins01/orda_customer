@@ -75,10 +75,29 @@ class _OrdaTextfieldState extends State<OrdaTextfield> {
     super.initState();
     _controller =
         widget.controller ?? TextEditingController(text: widget.value);
+    
+    // add paste detection for OTP fields
+    if (widget.fieldType == OrdaTextFieldType.otp && widget.onPaste != null) {
+      _controller.addListener(_handleTextChange);
+    }
+  }
+
+  void _handleTextChange() {
+    final text = _controller.text;
+    if (text.length > 1 && widget.onPaste != null) {
+      // paste detected, clear the field and call onPaste
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _controller.clear();
+        widget.onPaste!(text);
+      });
+    }
   }
 
   @override
   void dispose() {
+    if (widget.fieldType == OrdaTextFieldType.otp && widget.onPaste != null) {
+      _controller.removeListener(_handleTextChange);
+    }
     if (widget.controller == null) {
       _controller.dispose();
     }
